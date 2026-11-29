@@ -1,3 +1,5 @@
+
+
 <p align="center">
   <img src="assets/logo.png" alt="CamLink" width="420">
 </p>
@@ -9,13 +11,14 @@
 
 <p align="center">
   <a href="https://github.com">
-    <img src="https://shields.io" alt="Download">
+    <img src="https://shields.io" alt="Download(Windows)">
   </a>
 </p>
 
 ---
 
-<!-- ここにPV動画（.mp4）をドラッグ＆ドロップするとそのまま埋め込み再生されます -->
+## PV
+https://youtu.be/dtpGjHt3580
 
 ## 主な特徴
 
@@ -37,6 +40,7 @@
 > * **Mac**: アプリを右クリック（Control + クリック）＞「開く」を選択
 
 ## 動作要件
+最初にセットアップ手順は出ます。
 
 * **ngrok**（必須）: 外部公開URLの生成に使用します。インストールおよび認証設定（`ngrok config add-authtoken`）が完了し、パスが通っている必要があります。
 * **ffmpeg**（任意）: インストールされている場合は再エンコードなしの `.mp4` で保存され、未導入の場合は `.ts` 形式で保存されます。
@@ -62,3 +66,4 @@ npm start
 録画ファイルはデフォルトで以下のフォルダに保存されます（環境変数 `REC_DIR` で変更可能）。
 * **Windows**: `C:\Users\<ユーザー名>\Videos\CamLink`
 * **Mac**: `~/Movies/CamLink`（または `~/Videos/CamLink`）
+(Mac版は動作未確認)
