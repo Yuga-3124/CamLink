@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CamLink — Zero App, Zero Latency</title>
+<link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ffffff; --surface:#f6f8fb; --surface2:#eef2f7; --border:#e2e8f0;
+  --text:#0f172a; --muted:#5b6b82; --blue:#1a6fc4; --blue-ink:#ffffff;
+  --warn:#d92d20; --warn-bg:rgba(217,45,32,.07); --warn-text:#7a1a14; --code:#0e1726;
+  --font:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --hh:72px;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:calc(env(safe-area-inset-top,0px) + 84px);background:var(--bg)}
+body{background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.75;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:60;background:#fff}
+body.lock{overflow:hidden}
+a{color:inherit}
+code{font-family:var(--mono);font-size:.88em;background:var(--surface2);border:1px solid var(--border);padding:1px 6px;border-radius:5px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+
+/* header */
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:#fff;border-bottom:1px solid var(--border)}
+.nav{display:flex;align-items:center;gap:12px;height:var(--hh)}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;margin-right:auto;min-width:0}
+.brand img{display:block}
+.brand-icon{width:48px;height:48px;border-radius:12px;object-fit:contain;flex:none}
+.brand-text{height:32px;width:auto;max-width:46vw;object-fit:contain;object-position:left center;mix-blend-mode:multiply}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 24px;border-radius:12px;font-weight:700;font-size:15px;text-decoration:none;border:1px solid var(--border);background:var(--bg);color:var(--text);transition:transform .15s,background .15s;cursor:pointer;font-family:inherit}
+.btn:hover{transform:translateY(-2px);background:var(--surface)}
+.btn.primary{background:var(--blue);color:var(--blue-ink);border-color:var(--blue)}
+.btn.primary:hover{background:#155fa8}
+.btn.sm{padding:9px 18px;font-size:14px;border-radius:10px}
+.burger{display:inline-flex;align-items:center;gap:10px;height:42px;padding:0 14px;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:10px;cursor:pointer;font-family:inherit;font-weight:700;font-size:14px;flex:none}
+.burger:hover{background:var(--surface)}
+.bars{position:relative;width:20px;height:14px;display:block}
+.bars i{position:absolute;left:0;width:20px;height:2px;background:var(--text);border-radius:2px;transition:transform .25s,opacity .2s,top .25s}
+.bars i:nth-child(1){top:0}.bars i:nth-child(2){top:6px}.bars i:nth-child(3){top:12px}
+.burger.open .bars i:nth-child(1){top:6px;transform:rotate(45deg)}
+.burger.open .bars i:nth-child(2){opacity:0}
+.burger.open .bars i:nth-child(3){top:6px;transform:rotate(-45deg)}
+@media (max-width:640px){.burger .lbl{display:none}.burger{padding:0 11px}}
+@media (max-width:520px){.nav .btn{display:none}}
+
+/* menu */
+.scrim{position:fixed;inset:0;z-index:44;background:rgba(15,23,42,.28);opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+.scrim.open{opacity:1;visibility:visible}
+.menu{position:fixed;z-index:45;top:calc(env(safe-area-inset-top,0px) + var(--hh) + 1px);right:0;bottom:0;width:min(400px,100%);background:#fff;border-left:1px solid var(--border);padding:28px 24px calc(28px + env(safe-area-inset-bottom,0px));overflow-y:auto;transform:translateX(100%);visibility:hidden;transition:transform .3s ease,visibility .3s}
+.menu.open{transform:none;visibility:visible}
+.menu-logo{display:flex;flex-direction:column;align-items:center;gap:16px;margin-bottom:24px}
+.menu-logo img{display:block}
+.menu-icon{width:96px;height:96px;border-radius:24px;object-fit:contain;box-shadow:0 10px 32px rgba(26,111,196,.22)}
+.menu-text{height:38px;width:auto;max-width:80%;object-fit:contain;mix-blend-mode:multiply}
+.menu a.item{display:block;padding:15px 4px;border-bottom:1px solid var(--border);font-size:18px;font-weight:700;text-decoration:none}
+.menu a.item:hover{color:var(--blue)}
+.menu a.item small{display:block;font-size:12.5px;font-weight:500;color:var(--muted)}
+.menu .btn{width:100%;margin-top:22px}
+
+/* hero */
+.hero{padding:76px 0 40px}
+.hero h1{font-size:clamp(44px,9vw,104px);font-weight:900;line-height:1.02;letter-spacing:-.035em}
+.hero h1 span{display:block}
+.hero h1 span+span{color:var(--blue)}
+.lead{max-width:640px;margin:26px 0 30px;color:var(--muted);font-size:clamp(16px,2.2vw,19px)}
+.lead b{color:var(--text)}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px;list-style:none}
+.tags li{font-size:13px;color:var(--muted);border:1px solid var(--border);padding:4px 12px;border-radius:999px}
+
+/* pipeline */
+.pipe-wrap{margin-top:46px;padding:26px;border:1px solid var(--border);border-radius:20px;background:var(--surface)}
+.pipe-wrap h2{font-size:16px;font-weight:700;margin-bottom:4px}
+.pipe-wrap>p{color:var(--muted);font-size:14px;margin-bottom:20px}
+.pipe{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;list-style:none}
+.pipe li{position:relative;padding:14px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg);font-size:13px;line-height:1.5;animation:lit .5s ease forwards;animation-delay:calc(var(--i)*.35s + .4s)}
+.pipe li b{display:block;font-size:14px}
+.pipe li small{color:var(--muted)}
+.pipe li:not(:last-child)::after{content:"";position:absolute;right:-9px;top:50%;width:8px;height:2px;background:var(--blue);opacity:.7}
+@keyframes lit{to{border-color:var(--blue)}}
+.pipe-note{margin-top:14px;font-size:13px;color:var(--muted)}
+@media (max-width:860px){
+  .pipe{grid-template-columns:1fr}
+  .pipe li:not(:last-child)::after{right:auto;left:24px;top:auto;bottom:-10px;width:2px;height:10px}
+}
+
+/* sections */
+section{padding:60px 0}
+h2.title{font-size:clamp(26px,4vw,38px);font-weight:900;letter-spacing:-.02em;margin-bottom:8px}
+.sub{color:var(--muted);margin-bottom:30px;max-width:640px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.card{background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:24px}
+.card h3{font-size:18px;margin-bottom:8px;color:var(--blue)}
+.card p,.card li{color:var(--muted);font-size:14.5px}
+.card ul{padding-left:1.2em;margin-top:8px}
+.card.wide{grid-column:1/-1}
+
+/* download cards */
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.dl .card{display:flex;flex-direction:column;gap:6px}
+.dl .os{font-size:20px;font-weight:900;color:var(--text)}
+.dl .spec{color:var(--muted);font-size:14px}
+.dl code{align-self:flex-start;margin:4px 0 12px}
+.dl .btn{margin-top:auto}
+.more{margin-top:14px;font-size:14px;color:var(--muted)}
+.more a{color:var(--blue)}
+
+/* pv */
+.pv{display:block;position:relative;aspect-ratio:16/9;border-radius:20px;overflow:hidden;text-decoration:none;color:#fff;background:linear-gradient(160deg,#163868,#0b0e14)}
+.pv img{display:block;width:100%;height:100%;object-fit:cover}
+.pv .shade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(0,0,0,.6))}
+.pv .play{position:absolute;left:50%;top:50%;width:84px;height:84px;border-radius:50%;background:rgba(255,255,255,.95);transform:translate(-50%,-50%);transition:transform .2s;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.pv:hover .play{transform:translate(-50%,-50%) scale(1.08)}
+.pv .play::after{content:"";position:absolute;left:50%;top:50%;margin:-15px 0 0 -9px;border-left:26px solid #0b0e14;border-top:15px solid transparent;border-bottom:15px solid transparent}
+.pv span{position:absolute;left:22px;bottom:18px;font-weight:700}
+.pv small{position:absolute;right:22px;bottom:20px;opacity:.9;font-size:13px}
+
+/* steps */
+.steps{list-style:none;counter-reset:n;display:grid;gap:14px}
+.steps li{counter-increment:n;display:grid;grid-template-columns:48px 1fr;gap:16px;align-items:start;padding:20px;border:1px solid var(--border);border-radius:14px;background:var(--bg)}
+.steps li::before{content:counter(n);width:40px;height:40px;border-radius:50%;background:var(--blue);color:var(--blue-ink);display:grid;place-items:center;font-weight:900}
+.steps b{display:block;font-size:17px}
+.steps p{color:var(--muted);font-size:14.5px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted);font-weight:500;font-size:13px;background:var(--surface)}
+.tw{overflow-x:auto;border:1px solid var(--border);border-radius:14px;background:var(--bg)}
+.tw table{min-width:440px}
+.tw tr:last-child td{border-bottom:0}
+.warn{margin-top:22px;padding:20px 24px;background:var(--warn-bg);border:2px solid var(--warn);border-radius:14px}
+.warn h3{color:var(--warn);font-size:clamp(20px,3.6vw,28px);font-weight:900;letter-spacing:.03em}
+.warn p{color:var(--warn-text);font-size:14.5px;margin-top:6px}
+
+/* code */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tab{font-family:var(--mono);font-size:13px;padding:8px 14px;border-radius:9px;border:1px solid var(--border);background:var(--bg);color:var(--muted);cursor:pointer}
+.tab[aria-selected="true"]{background:var(--blue);color:var(--blue-ink);border-color:var(--blue)}
+.panel[hidden]{display:none}
+.panel .why{color:var(--muted);font-size:14.5px;margin-bottom:12px;max-width:720px}
+pre{background:var(--code);color:#d7e3f4;border-radius:14px;padding:18px 20px;overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.7}
+pre .c{color:#7d8da6}
+.tree{display:grid;gap:8px;margin-top:34px}
+.tree div{display:grid;grid-template-columns:minmax(150px,210px) 1fr;gap:14px;padding:10px 0;border-bottom:1px solid var(--border);font-size:14.5px}
+.tree code{align-self:start;justify-self:start}
+.tree span{color:var(--muted)}
+@media (max-width:560px){.tree div{grid-template-columns:1fr;gap:4px}}
+.copy{margin-top:10px;font-family:var(--mono);font-size:12px;background:var(--bg);border:1px solid var(--border);color:var(--muted);padding:5px 12px;border-radius:8px;cursor:pointer}
+
+footer{border-top:1px solid var(--border);padding:36px 0;color:var(--muted);font-size:13px;text-align:center;background:var(--surface)}
+footer a{color:var(--blue)}
+@media (prefers-reduced-motion:reduce){
+  .pipe li{animation:none;border-color:var(--blue)}
+  html{scroll-behavior:auto}
+  .menu,.scrim,.bars i{transition:none}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="CamLink">
+      <img class="brand-icon" src="assets/icon.png" alt="">
+      <img class="brand-text" src="assets/CamLink-text.png" alt="CamLink">
+    </a>
+    <a class="btn primary sm" href="#download">ダウンロード</a>
+    <button class="burger" id="burger" aria-label="メニューを開く" aria-expanded="false" aria-controls="menu">
+      <span class="bars"><i></i><i></i><i></i></span><span class="lbl" id="lbl">メニュー</span>
+    </button>
+  </div>
+</header>
+
+<div class="scrim" id="scrim"></div>
+<nav class="menu" id="menu" aria-label="メニュー">
+  <div class="menu-logo">
+    <img class="menu-icon" src="assets/icon.png" alt="">
+    <img class="menu-text" src="assets/CamLink-text.png" alt="CamLink">
+  </div>
+  <a class="item" href="#features">特徴</a>
+  <a class="item" href="#how">仕組み</a>
+  <a class="item" href="#download">ダウンロード</a>
+  <a class="item" href="#usage">使い方</a>
+  <a class="item" href="#pv">PV</a>
+  <a class="item" href="#code">コード</a>
+  <a class="item" href="https://github.com/Yuga-3124/CamLink/" target="_blank" rel="noopener">GitHub<small>ソースコードを見る</small></a>
+  <a class="btn primary" href="#download">ダウンロードへ</a>
+</nav>
+
+<main id="top">
+<div class="wrap">
+  <div class="hero">
+    <h1><span>Zero App.</span><span>Zero Latency.</span></h1>
+    <p class="lead"><b>iPhoneをPCの超低遅延Webカメラに。</b><br>専用アプリ不要、デコードなしのダイレクト録画に対応したデスクトップアプリ。QRコードを読み取ってSafariで開くだけで、映像がPCに届きます。</p>
+    <div class="cta">
+      <a class="btn primary" href="#download">ダウンロード</a>
+      <a class="btn" href="#pv">PVを見る</a>
+      <a class="btn" href="https://github.com/Yuga-3124/CamLink/" target="_blank" rel="noopener">GitHubリポジトリ</a>
+    </div>
+    <ul class="tags"><li>iPhone側アプリ不要</li><li>WebRTC（P2P）</li><li>H.264 / H.265</li><li>再エンコードなし</li><li>Windows / macOS</li></ul>
+
+    <div class="pipe-wrap" id="how">
+      <h2>映像がPCのファイルになるまで</h2>
+      <p>「直保存のみ」モードでは、PCは映像をデコードしません。受信した符号化済みフレームをそのままMP4（またはTS）に詰め替えます。</p>
+      <ol class="pipe">
+        <li style="--i:0"><b>iPhone Safari</b><small>QRのURLを開いてカメラ起動</small></li>
+        <li style="--i:1"><b>WebRTC</b><small>P2Pで映像を転送</small></li>
+        <li style="--i:2"><b>rec-worker</b><small>デコーダに渡す前にフレームを取得</small></li>
+        <li style="--i:3"><b>WebSocket /rec</b><small>ローカル接続のみ</small></li>
+        <li style="--i:4"><b>TsMux</b><small>フレームごとの時刻付きでTS化</small></li>
+        <li style="--i:5"><b>ffmpeg -c copy</b><small>.mp4（なければ .ts）</small></li>
+      </ol>
+      <p class="pipe-note">表示モードのときだけ、映像はデコーダにも渡されて画面に出ます。直保存のみでは、その経路を使いません。</p>
+    </div>
+  </div>
+</div>
+
+<section id="features"><div class="wrap">
+  <h2 class="title">主な特徴</h2>
+  <p class="sub">iPhone側には何もインストールしません。PC側のCamLinkが、接続・表示・録画をまとめて担当します。</p>
+  <div class="grid">
+    <div class="card"><h3>Zero App（専用アプリ不要）</h3><p>PC画面のQRコードを標準カメラで読み取り、Safariなどのブラウザで開くだけ。iPhoneにアプリは入れません。</p></div>
+    <div class="card"><h3>Ultra Low Latency（超低遅延）</h3><p>WebRTCのリアルタイム転送。P2P通信とジッターバッファの最小化で、低遅延な映像伝送を実現します。</p></div>
+    <div class="card"><h3>Zero Decode（デコードなし直保存）</h3><p>受信したH.264 / H.265のフレームを、デコーダに渡す前に取得。再エンコードせず、そのままMP4 / TSで保存します。録画のみのモードではデコード自体を行わないため、PCのCPU/GPU負荷を抑えられます。</p></div>
+    <div class="card"><h3>Flexible Camera Control</h3>
+      <ul><li>0.5×〜10×ズーム</li><li>HD（720p）/ FHD（1080p）/ 4K</li><li>24 / 30 / 60 FPS</li><li>H.264 / H.265 コーデック選択</li><li>内カメラ / 外カメラ切り替え</li><li>フラッシュ操作</li></ul>
+      <p style="margin-top:10px;font-size:13px">実際に使える解像度・FPS・ズーム・コーデックは、iPhoneの機種とブラウザの対応状況で変わります。</p></div>
+    <div class="card"><h3>Simple Setup</h3><p>初回起動時にセットアップ画面を表示。ngrokの認証設定とFFmpegの導入を、画面の案内に沿って進められます。</p></div>
+    <div class="card"><h3>3つの表示・録画モード</h3>
+      <ul><li><b>表示のみ</b>：デコードして画面に表示</li><li><b>表示 + 直保存</b>：表示しながら同時に録画</li><li><b>直保存のみ</b>：デコードせず直接録画</li></ul></div>
+  </div>
+</div></section>
+
+<section id="download" style="background:var(--surface)"><div class="wrap">
+  <h2 class="title">ダウンロード</h2>
+  <p class="sub">お使いのPCに合うものを選ぶと、そのままダウンロードできます（v1.0.0）。</p>
+  <div class="dl">
+    <div class="card">
+      <div class="os">Windows</div>
+      <div class="spec">64bit（x64）／ インストール不要のPortable版</div>
+      <code>CamLink-win-x64.exe</code>
+      <a class="btn primary" href="https://github.com/Yuga-3124/CamLink/releases/download/v1.0.0/CamLink-win-x64.exe">Windows版をダウンロード</a>
+    </div>
+    <div class="card">
+      <div class="os">Mac（Apple Silicon）</div>
+      <div class="spec">M1・M2・M3など ／ ARM64</div>
+      <code>CamLink-mac-ARM64.dmg</code>
+      <a class="btn primary" href="https://github.com/Yuga-3124/CamLink/releases/download/v1.0.0/CamLink-mac-ARM64.dmg">Mac（ARM64）をダウンロード</a>
+    </div>
+    <div class="card">
+      <div class="os">Mac（Intel）</div>
+      <div class="spec">Intelチップ搭載のMac ／ x64</div>
+      <code>CamLink-mac-x64.dmg</code>
+      <a class="btn primary" href="https://github.com/Yuga-3124/CamLink/releases/download/v1.0.0/CamLink-mac-x64.dmg">Mac（x64）をダウンロード</a>
+    </div>
+  </div>
+  <p class="more">ほかのバージョンは <a href="https://github.com/Yuga-3124/CamLink/releases" target="_blank" rel="noopener">Releasesページ</a> から。</p>
+  <div class="warn">
+    <h3>MAC OS VERY DIFFICULT</h3>
+    <p>Windowsでの利用をおすすめします。Mac版はIntel（x64）とApple Silicon（ARM64）の2種類を用意していますが、実機での動作は未確認です。FFmpegやngrokの環境構築も大変で、パスさえ通っていれば一応動きます。</p>
+  </div>
+  <div class="grid" style="margin-top:16px">
+    <div class="card"><h3>インストール不要（Portable）</h3><p>Windows版は <code>CamLink-win-x64.exe</code> をダブルクリックするだけで起動します。</p></div>
+    <div class="card"><h3>初回起動の警告について</h3><p>個人開発アプリのため、OSの警告が出る場合があります。出所を確認し、自己責任で実行してください。</p>
+      <ul><li><b>Windows</b>：「詳細情報」→「実行」</li><li><b>macOS</b>：右クリック（Control＋クリック）→「開く」</li></ul>
+      <p style="margin-top:8px">Windows Defender ファイアウォールの確認が出たら、ローカルサーバー通信のため「アクセスを許可する」を選びます。</p></div>
+  </div>
+</div></section>
+
+<section id="setup"><div class="wrap">
+  <h2 class="title">初期セットアップ</h2>
+  <p class="sub">初回起動でセットアップ画面が開きます。必要なのは、ngrok（必須）とFFmpeg（任意）の2つです。</p>
+  <div class="grid">
+    <div class="card"><h3>ngrok（必須）</h3>
+      <p>iPhoneのSafariでカメラを使うにはHTTPS接続が必要です。CamLinkはngrokの公式Node.js SDKを内蔵していて、PC上のサーバーにHTTPSの公開URLを割り当てます。<b>ngrok本体のインストールは不要</b>です。</p>
+      <ul><li><a href="https://dashboard.ngrok.com/signup" target="_blank" rel="noopener" style="color:var(--blue)">ngrok公式</a>で無料アカウントを作成</li><li><a href="https://dashboard.ngrok.com/get-started/your-authtoken" target="_blank" rel="noopener" style="color:var(--blue)">Your Authtoken</a>を開いてコピー</li><li>CamLinkのセットアップ画面に貼り付け</li><li>「接続テスト」を押して完了</li></ul>
+      <p style="margin-top:8px;font-size:13px">API Keysではなく、必ずAuthtokenを使ってください。トークンはパスワードと同様に扱い、利用できる場合はOSの暗号化機能（Windows DPAPI / macOS Keychain）で保存します。</p></div>
+    <div class="card"><h3>FFmpeg（任意）</h3>
+      <p>録画をMP4で保存するために使います。なくても録画はできます。</p>
+      <div class="tw" style="margin:10px 0"><table><tr><th>FFmpeg</th><th>録画形式</th><th>再エンコード</th></tr><tr><td>導入済み</td><td><code>.mp4</code></td><td>なし（Stream Copy）</td></tr><tr><td>未導入</td><td><code>.ts</code></td><td>なし</td></tr></table></div>
+      <ul><li><b>Windows</b>：wingetで自動インストール／手動で実行ファイルを指定</li><li><b>macOS</b>：Homebrewで自動インストール／手動で実行ファイルを指定</li></ul></div>
+  </div>
+</div></section>
+
+<section id="usage" style="background:var(--surface)"><div class="wrap">
+  <h2 class="title">使い方</h2>
+  <ol class="steps" style="margin-top:26px">
+    <li><div><b>CamLinkを起動</b><p>PCでCamLinkを起動します。初回はセットアップを完了してください。</p></div></li>
+    <li><div><b>QRコードを読み取る</b><p>受信画面のQRコードをiPhone標準カメラで読み取り、表示されたURLをSafariで開きます。ngrokの警告ページが出たら「Visit Site」を押して進みます。</p></div></li>
+    <li><div><b>カメラを起動</b><p>iPhoneでカメラの使用を許可し、解像度・FPS・コーデックを設定して「開始」をタップ。PCへの転送が始まります。</p></div></li>
+    <li><div><b>表示・録画モードを選ぶ</b><p>PC受信画面の左上のメニューから、表示のみ／表示＋直保存／直保存のみを選べます。直保存のみは、PC側でデコードしないため録画時の負荷を大きく抑えられます。</p></div></li>
+  </ol>
+  <div class="grid" style="margin-top:26px">
+    <div class="card"><h3>録画ファイルの保存先</h3>
+      <ul><li><b>Windows</b>：<code>%USERPROFILE%\Videos\CamLink</code></li><li><b>macOS</b>：<code>~/Videos/CamLink</code></li></ul>
+      <p style="margin-top:8px">環境変数 <code>REC_DIR</code> で変更できます。ファイル名は <code>camlink-YYYYMMDD-HHMMSS.mp4</code>。FFmpegがなければ拡張子は <code>.ts</code> です。</p></div>
+    <div class="card"><h3>セキュリティ・通信</h3>
+      <ul><li>映像転送はWebRTC。通常はP2Pで直接送り、ngrokはHTTPSページの公開と接続制御に使います。</li><li>接続にはランダム生成のキーを使います。</li><li>録画用WebSocketはローカル接続に制限されています。</li><li>Authtokenと公開URLは他人に共有しないでください。</li></ul></div>
+    <div class="card wide"><h3>制限事項・注意点</h3>
+      <ul><li>iPhoneのカメラ機能は、HTTPS環境でのブラウザ利用が前提です。</li><li>解像度・FPS・コーデック・ズーム倍率は、端末とブラウザの対応状況に依存します。</li><li>H.265の利用には、送信側と受信側の両方の対応が必要です。</li><li>MP4録画にはFFmpegが必要です（なければTS形式で保存）。</li><li>macOS版は動作未確認です。</li></ul></div>
+  </div>
+</div></section>
+
+<section id="pv"><div class="wrap">
+  <h2 class="title">PV</h2>
+  <p class="sub">CamLinkが動いているところを、動画で。タップするとYouTubeが開きます。</p>
+  <a class="pv" href="https://youtu.be/dtpGjHt3580" target="_blank" rel="noopener" aria-label="YouTubeでCamLinkのPVを見る">
+    <img src="https://img.youtube.com/vi/dtpGjHt3580/maxresdefault.jpg" alt="CamLink PVのサムネイル" width="1280" height="720" loading="lazy" onerror="this.onerror=null;this.src='https://img.youtube.com/vi/dtpGjHt3580/hqdefault.jpg'">
+    <div class="shade"></div><div class="play"></div><span>CamLink PV</span><small>YouTubeで再生</small>
+  </a>
+</div></section>
+
+<section id="code" style="background:var(--surface)"><div class="wrap">
+  <h2 class="title">コードを読む</h2>
+  <p class="sub">CamLinkの「デコードなし直保存」を支えている部分を、ソースから抜粋しました。</p>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-p="p1">rec-worker.js</button>
+    <button class="tab" role="tab" aria-selected="false" data-p="p2">tsmux.js</button>
+    <button class="tab" role="tab" aria-selected="false" data-p="p3">server.js</button>
+    <button class="tab" role="tab" aria-selected="false" data-p="p4">config.js</button>
+  </div>
+  <div class="panel" id="p1"><p class="why">受信側のエンコード済みフレームを、デコーダに渡す前に横取りするWorker（RTCRtpScriptTransform）。モードで挙動が変わります。</p>
+<pre><span class="c">// 受信側のエンコード済みフレームを「デコーダに渡す前」に横取りするWorker (RTCRtpScriptTransform)</span>
+<span class="c">// mode: 'view'=デコードして表示のみ / 'both'=表示+直保存 / 'rec'=直保存のみ(デコーダに渡さない=デコードしない)</span>
+let mode = 'view', T, ws, started = false, bad = false, cfg = {}, codecs = {};</pre></div>
+  <div class="panel" id="p2" hidden><p class="why">最小限のMPEG-TSマルチプレクサ。フレームごとの到着時刻（90kHz）をつけて格納するので、ffmpegで <code>-c copy</code> するだけで、実際の間隔どおりの可変FPS動画になります。</p>
+<pre>frame(pts, data) {
+  if (this.p0 === null) this.p0 = pts;
+  let t = Math.round(pts - this.p0) + 90000;
+  if (t &lt;= this.last) t = this.last + 1; this.last = t;   <span class="c">// 単調増加を保証</span>
+  const hdr = Buffer.alloc(19);
+  hdr.set([0, 0, 1, 0xe0, 0, 0, 0x80, 0xc0, 10]);
+  this._stamp(hdr, 9, 3, t); this._stamp(hdr, 14, 1, t);   <span class="c">// PTS=DTS</span>
+  const parts = []; if (this.n++ % 30 === 0) parts.push(this._psi());
+  parts.push(...this._packets(VID_PID, Buffer.concat([hdr, data]), t - 4500));
+  return Buffer.concat(parts);
+}</pre></div>
+  <div class="panel" id="p3" hidden><p class="why">FFmpegがあれば再エンコードなし（<code>-c copy</code>）でMP4へ、なければ <code>.ts</code> のまま保存。保存用WebSocketはローカル限定です。</p>
+<pre><span class="c">// ngrok経由のリクエストは x-forwarded-for が付く → ローカル(受信ウィンドウ)だけ許可</span>
+const isLocal = req =&gt; !req.headers['x-forwarded-for'] &amp;&amp; /^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress);
+
+if (ffmpegPath) {
+  file = base + '.mp4';
+  const proc = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'warning', '-f', 'mpegts', '-i', 'pipe:0', '-c', 'copy',
+    ...(codec === 'h265' ? ['-tag:v', 'hvc1'] : []),
+    '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-y', file]);
+} else { file = base + '.ts'; out = fs.createWriteStream(file); }</pre></div>
+  <div class="panel" id="p4" hidden><p class="why">ngrokのAuthtokenは、OSの暗号化機能（Keychain / DPAPI）が使えるときは暗号化して保存します。</p>
+<pre>const setToken = t =&gt; update(safeStorage.isEncryptionAvailable()
+  ? { token: safeStorage.encryptString(t).toString('base64'), enc: true }
+  : { token: t, enc: false });</pre></div>
+
+  <h3 style="margin-top:44px;font-size:20px">ソースから起動する</h3>
+  <p class="sub" style="margin:6px 0 14px">Node.js / npm、ngrokアカウントが必要です（FFmpegは任意）。起動後、セットアップ画面でAuthtokenを設定します。</p>
+<pre id="cmd">git clone https://github.com/Yuga-3124/CamLink.git
+cd CamLink
+npm install
+npm start
+
+<span class="c"># 現在のOS向けにビルド</span>
+npm run dist
+
+<span class="c"># Windows x64向けビルド</span>
+npm run dist:win</pre>
+  <button class="copy" id="copy">コピー</button>
+
+  <h3 style="margin-top:44px;font-size:20px">使用技術</h3>
+  <div class="tw" style="margin-top:12px"><table>
+    <tr><th>技術</th><th>用途</th></tr>
+    <tr><td>Electron</td><td>デスクトップアプリ</td></tr>
+    <tr><td>Node.js</td><td>バックエンド</td></tr>
+    <tr><td>WebRTC</td><td>リアルタイム映像転送</td></tr>
+    <tr><td>WebSocket</td><td>シグナリング・録画データ転送</td></tr>
+    <tr><td>ngrok SDK</td><td>HTTPS公開URLの生成</td></tr>
+    <tr><td>FFmpeg</td><td>TSからMP4へのコンテナ変換</td></tr>
+    <tr><td>MPEG-TS Muxer</td><td>エンコード済み映像の多重化</td></tr>
+  </table></div>
+
+  <h3 style="margin-top:44px;font-size:20px">ファイル構成</h3>
+  <div class="tree">
+    <div><code>main.js</code><span>Electronのメインプロセス。ウィンドウ、セットアップ画面とのIPC、ngrok・FFmpegの初期化</span></div>
+    <div><code>server.js</code><span>Express＋WebSocket。接続の仲介、録画データの受信、ngrok公開URLとQRコードの生成</span></div>
+    <div><code>tsmux.js</code><span>H.264/H.265のフレームをMPEG-TSに詰める最小マルチプレクサ</span></div>
+    <div><code>tools.js</code><span>FFmpegの検出とインストール実行、ngrokトークンの整形とエラー説明</span></div>
+    <div><code>config.js</code><span>設定の保存。ngrokトークンは暗号化して保存</span></div>
+    <div><code>preload.js</code><span>セットアップ画面に必要なAPIだけを公開するブリッジ（contextBridge）</span></div>
+    <div><code>public/sender.html</code><span>iPhoneのSafariで開く送信ページ</span></div>
+    <div><code>public/receiver.html</code><span>PCの受信画面</span></div>
+    <div><code>public/rec-worker.js</code><span>デコード前のフレームを取得して録画へ回すWorker</span></div>
+    <div><code>ui/setup.html</code><span>初回セットアップ画面</span></div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <p><b>CamLink — Turn your iPhone into a wireless camera.</b></p>
+  <p style="margin-top:6px"><a href="https://github.com/Yuga-3124/CamLink/" target="_blank" rel="noopener">GitHub</a> ・ <a href="https://youtu.be/dtpGjHt3580" target="_blank" rel="noopener">YouTube PV</a> ・ <a href="https://github.com/Yuga-3124/CamLink/releases" target="_blank" rel="noopener">Releases</a></p>
+  <p style="margin-top:6px">&copy; 2026 CamLink — Shot By CamLink</p>
+</div></footer>
+
+<script>
+(function(){
+  var b=document.getElementById('burger'),m=document.getElementById('menu'),s=document.getElementById('scrim'),lbl=document.getElementById('lbl');
+  function setOpen(o){
+    b.classList.toggle('open',o);m.classList.toggle('open',o);s.classList.toggle('open',o);
+    document.body.classList.toggle('lock',o);
+    b.setAttribute('aria-expanded',o);
+    b.setAttribute('aria-label',o?'メニューを閉じる':'メニューを開く');
+    lbl.textContent=o?'閉じる':'メニュー';
+  }
+  b.addEventListener('click',function(){setOpen(!m.classList.contains('open'))});
+  s.addEventListener('click',function(){setOpen(false)});
+  m.addEventListener('click',function(e){if(e.target.closest('a'))setOpen(false)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')setOpen(false)});
+
+  var tabs=document.querySelectorAll('.tab');
+  tabs.forEach(function(x){x.addEventListener('click',function(){
+    tabs.forEach(function(y){y.setAttribute('aria-selected',y===x)});
+    document.querySelectorAll('.panel').forEach(function(p){p.hidden=p.id!==x.dataset.p});
+  })});
+  var c=document.getElementById('copy');
+  c.addEventListener('click',function(){
+    var txt=document.getElementById('cmd').innerText;
+    try{navigator.clipboard.writeText(txt).then(function(){c.textContent='コピーしました'})}catch(e){c.textContent='選択してコピーしてください'}
+  });
+})();
+</script>
+</body>
+</html>
