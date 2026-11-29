@@ -1,0 +1,178 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CamLink Sender</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#151515;color:#eee;font:15px system-ui,sans-serif;padding:max(env(safe-area-inset-top),8px) 12px 16px}
+.box{overflow:hidden;border-radius:8px;background:#000}
+video{width:100%;max-height:42vh;display:block;object-fit:contain}
+.row{display:flex;gap:6px;margin:8px 0;align-items:center}
+button,select{flex:1;padding:11px 6px;font-size:15px;border-radius:8px;border:1px solid #444;background:#262626;color:#eee}
+#sf{position:fixed;inset:0;background:#fff;z-index:9}
+#sf[hidden]{display:none}
+button:disabled{opacity:.35}
+button.on{background:#0a84ff;border-color:#0a84ff}
+#go{background:#30d158;color:#000;font-weight:700;border:0}
+#go.run{background:#ff453a;color:#fff}
+input[type=range]{flex:1}
+#st{font:12px ui-monospace,monospace;white-space:pre-wrap;color:#9fe0a0;min-height:5em}
+</style>
+<div id="sf" hidden></div>
+<div class="box"><video id="pv" autoplay muted playsinline></video></div>
+<div class="row" id="zb"><button data-z="0.5">0.5×</button><button data-z="1" class="on">1×</button><button data-z="2">2×</button></div>
+<div class="row"><span>2–10×</span><input id="zr" type="range" min="2" max="10" step="0.1" value="2"><span id="zv" style="width:3.5em;text-align:right">2×</span></div>
+<div class="row">
+  <select id="res"><option value="hd">HD 720p</option><option value="fhd" selected>FHD 1080p</option><option value="4k">4K</option></select>
+  <select id="fps"><option>24</option><option selected>30</option><option>60</option></select>
+  <select id="codec"><option value="auto">コーデック自動</option><option value="h264">H.264</option><option value="h265">H.265</option></select>
+</div>
+<div class="row"><button id="fc">外カメラ</button><button id="fl">フラッシュ OFF</button><button id="go">開始</button></div>
+<div id="st">横向きで構えてください</div>
+<script>
+const $ = s => document.querySelector(s), K = new URLSearchParams(location.search).get('k') || '';
+const RES = { hd: [1280, 720], fhd: [1920, 1080], '4k': [3840, 2160] }, MBPS = { hd: 4, fhd: 9, '4k': 28 };
+const pv = $('#pv'), log = t => $('#st').textContent = t, send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+let ws, pc, sender, stream, cam, caps = {}, native = false, devs, curDev, zoom = 1, outTrack, iceServers, timer, running = false, queue = Promise.resolve();
+const cv = document.createElement('canvas'), ctx = cv.getContext('2d'); let cvTrack;
+
+// ---- カメラ選択: iOS Safari は超広角/広角を別デバイスとして列挙する ----
+let facing = 'environment', backId, torch = false;   // 'environment'=外カメラ / 'user'=内カメラ
+function pick(z) {   // ラベルは端末の言語で日本語化されるので、向きの判定には使わない(外カメラIDは facingMode から取得)
+  if (facing === 'user') return null;
+  const ultra = devs.find(d => /ultra|超広角|ウルトラ/i.test(d.label));
+  if (z < 1 && ultra) return ultra;
+  return devs.find(d => d.deviceId === backId) || null;
+}
+async function acquire() {
+  if (!devs) { // ラベル取得には一度許可が必要
+    const t = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    backId = t.getVideoTracks()[0].getSettings().deviceId;
+    t.getTracks().forEach(x => x.stop());
+    devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  }
+  const d = pick(zoom); curDev = d?.deviceId;
+  let [W, H] = RES[$('#res').value];
+  if (!matchMedia('(orientation: landscape)').matches) [W, H] = [H, W];   // 縦持ちのときは縦長で要求
+  const size = { width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: +$('#fps').value } };
+  const cands = d ? [{ deviceId: { exact: d.deviceId } }] : [{ facingMode: { exact: facing } }, { facingMode: { ideal: facing } }];
+  for (const c of cands) {
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...c, ...size } }); break; }
+    catch (e) { if (c === cands[cands.length - 1]) throw e; }
+  }
+  cam = stream.getVideoTracks()[0]; cam.contentHint = 'motion';
+  caps = cam.getCapabilities?.() || {}; native = 'zoom' in caps;
+  pv.srcObject = stream; await pv.play().catch(() => {});
+  outTrack = cam; await applyZoom();
+  if (torch) await setTorch(true);   // 撮り直し後もフラッシュ状態を引き継ぐ
+}
+
+// ---- ズーム: ネイティブ(track.zoom)があればそれ、無ければ canvas クロップ ----
+function loop() {
+  if (!native && zoom > 1 && pv.readyState > 1 && cv.width) { const w = cv.width, h = cv.height; ctx.drawImage(pv, (w - w / zoom) / 2, (h - h / zoom) / 2, w / zoom, h / zoom, 0, 0, w, h); }
+  pv.requestVideoFrameCallback ? pv.requestVideoFrameCallback(loop) : requestAnimationFrame(loop);
+}
+function canvasTrack() {
+  const w = pv.videoWidth || cam.getSettings().width, h = pv.videoHeight || cam.getSettings().height;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  if (!cvTrack) { cvTrack = cv.captureStream(60).getVideoTracks()[0]; cvTrack.contentHint = 'motion'; loop(); }
+  return cvTrack;
+}
+// フラッシュ: 外カメラ=ライト(torch) / 内カメラ=画面を白く光らせる
+async function setTorch(on) {
+  $('#sf').hidden = !(on && facing === 'user');
+  if (on && facing !== 'user' && cam) {
+    try { await cam.applyConstraints({ advanced: [{ torch: true }] }); }
+    catch { torch = false; $('#fl').textContent = 'フラッシュ非対応'; $('#fl').disabled = true; $('#fl').classList.remove('on'); return; }
+  } else if (!on && facing !== 'user' && cam) await cam.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {});
+  torch = on; $('#fl').textContent = on ? 'フラッシュ ON' : 'フラッシュ OFF'; $('#fl').classList.toggle('on', on);
+}
+$('#fl').onclick = () => setTorch(!torch);
+$('#sf').onclick = () => setTorch(false);
+async function applyZoom() {
+  let want = cam;
+  if (native) { const c = caps.zoom; await cam.applyConstraints({ advanced: [{ zoom: Math.min(Math.max(zoom, c.min), c.max) }] }).catch(() => {}); }
+  else if (zoom > 1) want = canvasTrack();
+  pv.style.transform = (facing === 'user' ? 'scaleX(-1) ' : '') + (!native && zoom > 1 ? `scale(${zoom})` : '');   // 内カメラのプレビューのみ鏡像(送信映像は反転しない)
+  outTrack = want; if (sender && sender.track !== want) await sender.replaceTrack(want);
+}
+async function setZoom(z) {
+  zoom = z;
+  document.querySelectorAll('#zb button').forEach(b => b.classList.toggle('on', +b.dataset.z === z));
+  if (z >= 2) { $('#zr').value = z; $('#zv').textContent = z + '×'; }
+  if (!stream) return;
+  if (pick(z)?.deviceId !== curDev) return start();   // レンズ切替(0.5× ⇄ 1×)は再取得
+  await applyZoom();
+}
+
+// ---- WebRTC ----
+function codecs() {
+  const want = $('#codec').value, big = $('#res').value === '4k' || $('#fps').value === '60';
+  const pref = want === 'auto' ? (big ? 'h265' : 'h264') : want;       // 自動: 4K/60fpsはH.265優先
+  const score = c => { const m = c.mimeType.toLowerCase();
+    if (/h265|hevc/.test(m)) return pref === 'h265' ? 0 : 5;
+    if (m.includes('h264')) return (pref === 'h264' ? 0 : 1) + (/profile-level-id=64/.test(c.sdpFmtpLine || '') ? 0 : .1);
+    return 9; };
+  return RTCRtpSender.getCapabilities('video').codecs.sort((a, b) => score(a) - score(b));
+}
+async function tune() {
+  const p = sender.getParameters(), f = +$('#fps').value, hevc = /h265|hevc/i.test(p.codecs?.[0]?.mimeType || '');
+  const mb = MBPS[$('#res').value] * (f === 60 ? 1.6 : f === 24 ? .85 : 1) * (hevc ? .7 : 1);
+  p.encodings = p.encodings?.length ? p.encodings : [{}];
+  Object.assign(p.encodings[0], { maxBitrate: mb * 1e6, maxFramerate: f, scaleResolutionDownBy: 1 });
+  p.degradationPreference = 'maintain-resolution';
+  await sender.setParameters(p).catch(() => {});
+}
+async function connectPeer() {
+  pc?.close(); pc = new RTCPeerConnection({ iceServers });
+  pc.onicecandidate = e => e.candidate && send({ type: 'cand', cand: e.candidate });
+  const tr = pc.addTransceiver(outTrack, { direction: 'sendonly', streams: [stream] });
+  sender = tr.sender;
+  try { tr.setCodecPreferences(codecs()); } catch (e) { console.warn(e); }
+  await pc.setLocalDescription(await pc.createOffer());
+  send({ type: 'offer', sdp: pc.localDescription, fps: +$('#fps').value });
+  clearInterval(timer); let last = 0, lt = performance.now();
+  timer = setInterval(async () => {
+    if (!pc) return; let o, c = {};
+    (await pc.getStats()).forEach(s => { if (s.type === 'codec') c[s.id] = s.mimeType; if (s.type === 'outbound-rtp' && s.kind === 'video') o = s; });
+    if (!o) return;
+    const now = performance.now(), kbps = Math.round((o.bytesSent - last) * 8 / (now - lt)); last = o.bytesSent; lt = now;
+    const s = cam.getSettings();
+    log(`${pc.connectionState} / ICE ${pc.iceConnectionState}\n送信: ${o.frameWidth}x${o.frameHeight} @${Math.round(o.framesPerSecond || 0)}fps ${kbps}kbps\n${c[o.codecId] || '?'} (${o.encoderImplementation || '-'})\nカメラ実値: ${s.width}x${s.height} @${Math.round(s.frameRate || 0)}  zoom ${zoom}× ${native ? '[native]' : zoom > 1 ? '[canvas]' : ''}`);
+  }, 1000);
+}
+async function onMsg(m) {
+  if (m.type === 'peer' || m.type === 'reconnect') return connectPeer();   // reconnect: 受信側のモード切替 → 新しいエンコーダ=先頭が必ずキーフレーム
+  if (m.type === 'answer') { await pc.setRemoteDescription(m.sdp); await tune(); }
+  if (m.type === 'cand') await pc.addIceCandidate(m.cand).catch(() => {});
+}
+
+function stop() {
+  clearInterval(timer); if (ws) { ws.onclose = null; ws.close(); } pc?.close();
+  stream?.getTracks().forEach(t => t.stop()); ws = pc = sender = stream = null;
+}
+async function start() {
+  stop(); running = true; $('#go').textContent = '停止'; $('#go').classList.add('run'); log('起動中…');
+  try {
+    iceServers ??= (await (await fetch('/api/ice?k=' + K)).json()).iceServers;
+    navigator.wakeLock?.request('screen').catch(() => {});
+    await acquire();
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=sender&k=${K}`);
+    ws.onmessage = e => { const m = JSON.parse(e.data); queue = queue.then(() => onMsg(m)).catch(console.error); };
+    ws.onclose = () => log('シグナリング切断');
+  } catch (e) { log('エラー: ' + e.message + '\n(URLの ?k= が付いているか確認)'); }
+}
+$('#fc').onclick = () => {
+  facing = facing === 'user' ? 'environment' : 'user';
+  $('#fc').textContent = facing === 'user' ? '内カメラ' : '外カメラ';
+  $('#zb [data-z="0.5"]').disabled = facing === 'user';      // 内カメラに超広角は無い
+  $('#fl').disabled = false; zoom = 1; $('#zr').value = 2; $('#zv').textContent = '2×';
+  document.querySelectorAll('#zb button').forEach(b => b.classList.toggle('on', +b.dataset.z === 1));
+  if (running) start();
+};
+document.querySelectorAll('#zb button').forEach(b => b.onclick = () => setZoom(+b.dataset.z));
+// 端末を回したら、その向きで撮り直して映像も縦横を追従させる
+let rt; matchMedia('(orientation: landscape)').onchange = () => { if (!running) return; clearTimeout(rt); rt = setTimeout(start, 400); };
+$('#zr').oninput = e => setZoom(+e.target.value);
+['#res', '#fps', '#codec'].forEach(s => $(s).onchange = () => running && start());
+$('#go').onclick = () => { if (running) { stop(); running = false; pv.srcObject = null; $('#go').textContent = '開始'; $('#go').classList.remove('run'); log('停止'); } else start(); };
+</script>

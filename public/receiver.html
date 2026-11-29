@@ -1,0 +1,84 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>CamLink Receiver</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#ddd;font:14px system-ui,sans-serif}
+video{width:100%;height:100%;object-fit:contain;background:#000}
+#idle{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px}
+#idle[hidden]{display:none}
+#qr{width:220px;background:#fff;padding:8px;border-radius:8px}
+#qr[src=""]{display:none}
+#url{white-space:pre-line;word-break:break-all;max-width:90vw;user-select:all}
+#stats{position:fixed;left:8px;bottom:8px;background:#000a;padding:4px 8px;border-radius:4px;font:12px ui-monospace,monospace}
+#bar{position:fixed;top:8px;left:8px;display:flex;gap:10px;align-items:center;background:#000b;padding:6px 10px;border-radius:6px;opacity:0;transition:opacity .2s;z-index:5}
+body:hover #bar,#bar.on{opacity:1}
+#bar button{background:#222;color:#eee;border:1px solid #555;border-radius:4px;padding:3px 8px;cursor:pointer}
+#bar select{background:#222;color:#eee;border:1px solid #555;border-radius:4px;padding:3px}
+#recinfo{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:22px;white-space:pre-wrap;pointer-events:none}
+#recinfo[hidden]{display:none}
+</style>
+<video id="v" autoplay muted playsinline></video>
+<div id="idle">
+  <div>iPhone で下のURLを開いてください(ダブルクリックで全画面)</div>
+  <img id="qr" alt="" src="">
+  <div id="url">ngrok の起動を待っています…</div>
+</div>
+<div id="stats"></div>
+<div id="recinfo" hidden></div>
+<div id="bar"><button id="gear" title="セットアップを開く">⚙</button><select id="mode"><option value="view">表示のみ(デコード)</option><option value="both">表示 + 直保存</option><option value="rec">直保存のみ(デコードなし)</option></select><span id="rs"></span></div>
+<script>
+const $ = id => document.getElementById(id);
+let pc, ws, key = '', queue = Promise.resolve(), lb = 0, lt = performance.now(), rec = { frames: 0, bytes: 0 };
+let waitS = 0;
+const worker = new Worker('rec-worker.js');
+const wsCfg = fps => worker.postMessage({ cfg: { wsUrl: `ws://${location.host}/rec?k=${key}`, fps } });
+const sendCodecs = () => { try { const r = pc?.getReceivers()[0]; if (r) worker.postMessage({ codecs: Object.fromEntries(r.getParameters().codecs.map(c => [c.payloadType, c.mimeType])) }); } catch {} };
+worker.onmessage = e => { const m = e.data;
+  if (m.file) $('rs').textContent = '● ' + m.file;
+  if (m.err) $('rs').textContent = '⚠ ' + m.err;
+  if ('frames' in m) rec = m; };
+$('mode').onchange = () => { const v = $('mode').value; worker.postMessage({ mode: v }); send({ type: 'reconnect' }); waitS = 0; $('bar').classList.toggle('on', v !== 'view'); $('rs').textContent = v === 'view' ? '' : '録画待機中(キーフレーム待ち)…'; $('recinfo').hidden = v !== 'rec'; };
+const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+document.ondblclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+
+$('gear').onclick = () => fetch('/api/open-setup', { method: 'POST' });
+async function pollInfo() {
+  clearTimeout(pollInfo.t);
+  const i = await (await fetch('/api/info')).json(); key = i.key; if (!i.ffmpeg && !pollInfo.h) { pollInfo.h = 1; $('rs').textContent = 'ffmpeg未検出: FFmpeg未検出: TS(.ts)で保存します(⚙からセットアップで設定可)'; }
+  if (i.url) { $('url').textContent = i.url; $('qr').src = i.qr; } else { $('qr').removeAttribute('src'); $('url').textContent = i.ngrokError ? `ngrokに接続できません: ${i.ngrokError}\n左上の ⚙ からセットアップを開いてください` : 'ngrok に接続中…(初回は左上の ⚙ からセットアップ)'; }
+  pollInfo.t = setTimeout(pollInfo, i.url ? 5000 : 2000);
+}
+async function connect() {
+  await pollInfo();
+  const { iceServers } = await (await fetch('/api/ice?k=' + key)).json();
+  ws = new WebSocket(`ws://${location.host}/ws?role=receiver&k=${key}`);
+  ws.onclose = () => setTimeout(connect, 1500);
+  ws.onmessage = e => { const m = JSON.parse(e.data); queue = queue.then(() => onMsg(m, iceServers)).catch(console.error); };
+}
+async function onMsg(m, iceServers) {
+  if (m.type === 'offer') {
+    worker.postMessage({ reset: true }); wsCfg(m.fps || 30);
+    pc?.close(); pc = new RTCPeerConnection({ iceServers, encodedInsertableStreams: true });   // 符号化フレームへのアクセスを有効化
+    pc.onicecandidate = e => e.candidate && send({ type: 'cand', cand: e.candidate });
+    pc.ontrack = e => { try { e.receiver.jitterBufferTarget = 0; } catch {} try {
+      if (window.RTCRtpScriptTransform) e.receiver.transform = new RTCRtpScriptTransform(worker, {});
+      else { const { readable, writable } = e.receiver.createEncodedStreams(); worker.postMessage({ readable, writable }, [readable, writable]); }
+      sendCodecs();
+    } catch (err) { $('rs').textContent = '⚠ 直保存の初期化に失敗: ' + err.message; } $('v').srcObject = e.streams[0]; $('idle').hidden = true; };
+    pc.onconnectionstatechange = () => { if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) $('idle').hidden = false; };
+    await pc.setRemoteDescription(m.sdp);
+    await pc.setLocalDescription(await pc.createAnswer());
+    send({ type: 'answer', sdp: pc.localDescription }); sendCodecs();
+  } else if (m.type === 'cand' && pc) await pc.addIceCandidate(m.cand).catch(() => {});
+}
+setInterval(async () => {
+  if (!pc) return;
+  const md = $('mode').value;
+  if (md !== 'view' && !rec.started && !rec.bad && ++waitS >= 6) { waitS = 0; send({ type: 'reconnect' }); }   // キーフレームが来ないときは接続し直す
+  if (md === 'rec') { $('recinfo').textContent = `直保存中(デコードなし)\n保存 ${rec.frames} fps / ${Math.round(rec.bytes * 8 / 1000)} kbps\n[診断] 受信フレーム ${rec.seen}/s (キー${rec.keys}) / ${rec.state}${rec.started ? '' : ' / キーフレーム待ち'}\n${$('rs').textContent}`; $('stats').textContent = ''; return; }
+  let i, c = {};
+  (await pc.getStats()).forEach(s => { if (s.type === 'codec') c[s.id] = s.mimeType; if (s.type === 'inbound-rtp' && s.kind === 'video') i = s; });
+  if (!i) return;
+  const now = performance.now(), kbps = Math.round((i.bytesReceived - lb) * 8 / (now - lt)); lb = i.bytesReceived; lt = now;
+  $('stats').textContent = `${i.frameWidth}x${i.frameHeight} @${Math.round(i.framesPerSecond || 0)}fps  ${c[i.codecId] || ''}  ${kbps}kbps  ${i.decoderImplementation || ''}`;
+}, 1000);
+connect();
+</script>

@@ -1,0 +1,20 @@
+{
+  "name": "camlink",
+  "version": "1.1.0",
+  "description": "iPhoneのカメラ映像をWebRTC(P2P)でPCに受信・保存",
+  "main": "main.js",
+  "scripts": { "start": "electron .", "dist": "electron-builder", "dist:win": "electron-builder --win" },
+  "dependencies": { "@ngrok/ngrok": "^1.8.1", "express": "^4.19.2", "qrcode": "^1.5.4", "ws": "^8.18.0" },
+  "devDependencies": { "electron": "^37.0.0", "electron-builder": "^26.0.0" },
+  "build": {
+    "appId": "com.example.camlink",
+    "productName": "CamLink",
+    "files": ["main.js", "server.js", "tsmux.js", "tools.js", "config.js", "preload.js", "ui/**", "public/**", "package.json"],
+    "asarUnpack": ["**/*.node"],
+    "mac": { "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }], "category": "public.app-category.video" },
+    "win": { "target": [{ "target": "portable", "arch": ["x64"] }] },
+    "portable": {
+      "artifactName": "${productName}-win-${arch}.${ext}"
+    }
+  }
+}
