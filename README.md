@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com">
-    <img src="https://shields.io" alt="Download(Windows)">
+    <img src="https://shields.io" alt="Download">
   </a>
 </p>
 
