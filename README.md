@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/Yuga-3124/CamLink/releases">
-    <img src="https://shields.io" alt="Download">
+    <img src="https://img.shields.io/badge/Download-GitHub%20Release-38BDF8?style=for-the-badge&logo=github&logoColor=white" alt="Download">
   </a>
 </p>
 
