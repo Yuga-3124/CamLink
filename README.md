@@ -29,7 +29,7 @@
 
 ## ダウンロード（Windows / Mac）
 
-[Releases ページ](https://github.com) から、お使いのOSに合わせたインストーラーをダウンロードしてください。
+[Releases ページ](https://github.com/Yuga-3124/CamLink/releases) から、お使いのOSに合わせたインストーラーをダウンロードしてください。
 
 * **Windows**: `.exe` ファイル
 * **Mac**: `.dmg` ファイル
