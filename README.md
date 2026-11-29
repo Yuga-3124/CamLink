@@ -18,7 +18,7 @@
 ---
 
 ## PV
-https://youtu.be/dtpGjHt3580
+[![CamLink PV](https://img.youtube.com/vi/dtpGjHt3580/maxresdefault.jpg)](https://youtu.be/dtpGjHt3580)
 
 ## 主な特徴
 
