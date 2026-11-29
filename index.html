@@ -123,6 +123,8 @@ h2.title{font-size:clamp(26px,4vw,38px);font-weight:900;letter-spacing:-.02em;ma
 .pv .play::after{content:"";position:absolute;left:50%;top:50%;margin:-15px 0 0 -9px;border-left:26px solid #0b0e14;border-top:15px solid transparent;border-bottom:15px solid transparent}
 .pv span{position:absolute;left:22px;bottom:18px;font-weight:700}
 .pv small{position:absolute;right:22px;bottom:20px;opacity:.9;font-size:13px}
+.pv-embed{margin-top:22px;border:0;padding:0;width:100%;cursor:pointer;font:inherit}
+.pv-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 
 /* steps */
 .steps{list-style:none;counter-reset:n;display:grid;gap:14px}
@@ -262,10 +264,9 @@ footer a{color:var(--blue)}
       <a class="btn primary" href="https://github.com/Yuga-3124/CamLink/releases/download/v1.0.0/CamLink-mac-x64.dmg">Mac（x64）をダウンロード</a>
     </div>
   </div>
-  <p class="more">ほかのバージョンは <a href="https://github.com/Yuga-3124/CamLink/releases" target="_blank" rel="noopener">Releasesページ</a> から。</p>
   <div class="warn">
     <h3>MAC OS VERY DIFFICULT</h3>
-    <p>Windowsでの利用をおすすめします。Mac版はIntel（x64）とApple Silicon（ARM64）の2種類を用意していますが、実機での動作は未確認です。FFmpegやngrokの環境構築も大変で、パスさえ通っていれば一応動きます。</p>
+    <p>Windowsでの利用をおすすめします。Mac版はIntel（x64）とApple Silicon（ARM64）の2種類を用意しています。Intel Macでテストしましたが、FFmpegの導入がめちゃくちゃ面倒でした…。パスさえ通っていれば一応動きます。</p>
   </div>
   <div class="grid" style="margin-top:16px">
     <div class="card"><h3>インストール不要（Portable）</h3><p>Windows版は <code>CamLink-win-x64.exe</code> をダブルクリックするだけで起動します。</p></div>
@@ -305,7 +306,7 @@ footer a{color:var(--blue)}
     <div class="card"><h3>セキュリティ・通信</h3>
       <ul><li>映像転送はWebRTC。通常はP2Pで直接送り、ngrokはHTTPSページの公開と接続制御に使います。</li><li>接続にはランダム生成のキーを使います。</li><li>録画用WebSocketはローカル接続に制限されています。</li><li>Authtokenと公開URLは他人に共有しないでください。</li></ul></div>
     <div class="card wide"><h3>制限事項・注意点</h3>
-      <ul><li>iPhoneのカメラ機能は、HTTPS環境でのブラウザ利用が前提です。</li><li>解像度・FPS・コーデック・ズーム倍率は、端末とブラウザの対応状況に依存します。</li><li>H.265の利用には、送信側と受信側の両方の対応が必要です。</li><li>MP4録画にはFFmpegが必要です（なければTS形式で保存）。</li><li>macOS版は動作未確認です。</li></ul></div>
+      <ul><li>iPhoneのカメラ機能は、HTTPS環境でのブラウザ利用が前提です。</li><li>解像度・FPS・コーデック・ズーム倍率は、端末とブラウザの対応状況に依存します。</li><li>H.265の利用には、送信側と受信側の両方の対応が必要です。</li><li>MP4録画にはFFmpegが必要です（なければTS形式で保存）。</li><li>Intel Macでテストしましたが、FFmpegの導入がかなり面倒でした。</li></ul></div>
   </div>
 </div></section>
 
@@ -316,6 +317,10 @@ footer a{color:var(--blue)}
     <img src="https://img.youtube.com/vi/dtpGjHt3580/maxresdefault.jpg" alt="CamLink PVのサムネイル" width="1280" height="720" loading="lazy" onerror="this.onerror=null;this.src='https://img.youtube.com/vi/dtpGjHt3580/hqdefault.jpg'">
     <div class="shade"></div><div class="play"></div><span>CamLink PV</span><small>YouTubeで再生</small>
   </a>
+  <button type="button" class="pv pv-embed" data-yt="8PRlPgFZ09A" aria-label="Shot on CamLinkの動画を再生する">
+    <img src="https://img.youtube.com/vi/8PRlPgFZ09A/maxresdefault.jpg" alt="Shot on CamLinkのサムネイル" width="1280" height="720" loading="lazy" onerror="this.onerror=null;this.src='https://img.youtube.com/vi/8PRlPgFZ09A/hqdefault.jpg'">
+    <div class="shade"></div><div class="play"></div><span>Shot on CamLink</span><small>クリックで再生</small>
+  </button>
 </div></section>
 
 <section id="code" style="background:var(--surface)"><div class="wrap">
@@ -432,6 +437,16 @@ npm run dist:win</pre>
     try{navigator.clipboard.writeText(txt).then(function(){c.textContent='コピーしました'})}catch(e){c.textContent='選択してコピーしてください'}
   });
 })();
+</script>
+<script>
+document.querySelectorAll('.pv-embed').forEach(function(b){b.addEventListener('click',function(){
+  var f=document.createElement('iframe');
+  f.src='https://www.youtube-nocookie.com/embed/'+b.dataset.yt+'?autoplay=1&rel=0';
+  f.title='Shot on CamLink';
+  f.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+  f.allowFullscreen=true;
+  b.replaceChildren(f);b.style.cursor='default';
+},{once:true});});
 </script>
 </body>
 </html>
