@@ -55,7 +55,7 @@
 ## 開発者向け（ソースから起動）
 
 ```bash
-git clone https://github.com
+git clone https://github.com/Yuga-3124/CamLink.git
 cd CamLink
 npm install
 npm start
