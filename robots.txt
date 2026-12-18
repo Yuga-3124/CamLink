@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://camlink.debu-dev.loc.cc/sitemap.xml
